@@ -1,13 +1,151 @@
 import { expect, test, type Page } from "@playwright/test";
+import { labs, labCount } from "./expected-labs";
 
-const labs = {
-  "cart-capacity": "Cart at capacity",
-  "coupon-boundary": "Coupon boundary",
-  "mixed-cart": "The half-restored order",
-  "remove-cart": "The returning notebook",
-  "stale-search": "Stale search",
-  "vanishing-cart": "Vanishing cart",
-};
+for (const width of [1440, 390]) {
+  test(`every lab's role strip fits its card at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+
+    for (const path of ["/#/", "/#/labs"]) {
+      await page.goto(path);
+      const cards = page.getByRole("article");
+      await expect(cards).toHaveCount(labCount);
+      for (const card of await cards.all()) {
+        const strip = card.getByRole("navigation", { name: / roles$/ });
+        const cardBox = (await card.boundingBox())!;
+        const stripBox = (await strip.boundingBox())!;
+        expect(stripBox.x - cardBox.x).toBeCloseTo(1, 0);
+        expect(
+          cardBox.x + cardBox.width - stripBox.x - stripBox.width,
+        ).toBeCloseTo(1, 0);
+
+        const links = strip.getByRole("link");
+        await expect(links).toHaveCount(4);
+        const first = (await links.first().boundingBox())!;
+        const lowerLeft = width === 390 ? links.nth(2) : links.first();
+        const last = (await links.last().boundingBox())!;
+        expect(last.y > first.y).toBe(width === 390);
+        await expect(lowerLeft).not.toHaveCSS(
+          "border-bottom-left-radius",
+          "0px",
+        );
+        await expect(links.last()).not.toHaveCSS(
+          "border-bottom-right-radius",
+          "0px",
+        );
+        for (const role of await links.all()) {
+          expect((await role.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        }
+      }
+    }
+  });
+}
+
+for (const [view, path] of [
+  ["homepage", "/#/"],
+  ["directory", "/#/labs"],
+]) {
+  test(`role icons pop without underlining labels on each ${view} card`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto(path);
+    const cards = page.getByRole("article");
+    await expect(cards).toHaveCount(labCount);
+
+    for (const [index, card] of (await cards.all()).entries()) {
+      const role = card
+        .getByRole("navigation", { name: / roles$/ })
+        .getByRole("link")
+        .nth(index % 4);
+      const icon = role.locator("svg");
+      await icon.hover();
+      await expect(role).toHaveCSS("text-decoration-line", "none");
+      await expect(icon).toHaveCSS(
+        "transform",
+        "matrix(1.12, 0, 0, 1.12, 0, -5)",
+      );
+    }
+  });
+}
+
+test("card role icons show a static shadow with reduced motion", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/#/labs");
+  const role = page
+    .getByRole("navigation", { name: "Vanishing cart roles" })
+    .getByRole("link", { name: "Detective" });
+  const icon = role.locator("svg");
+  const shadow = await icon.evaluate(
+    (element) => getComputedStyle(element).boxShadow,
+  );
+
+  await page.keyboard.press("Tab");
+  await role.focus();
+  await expect(role).toHaveCSS("outline-style", "solid");
+  await expect(icon).not.toHaveCSS("box-shadow", shadow);
+  await expect(icon).toHaveCSS("transform", "none");
+  await expect(role).toHaveCSS("text-decoration-line", "none");
+});
+
+test("lab role tabs lift each icon without underlining the labels", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+
+  for (const [id, title] of Object.entries(labs)) {
+    await page.goto(`/#/lab/${id}/detective`);
+    const tabs = page.getByRole("navigation", { name: title + " roles" });
+    const links = tabs.getByRole("link");
+    await expect(links).toHaveCount(4);
+    for (const role of await links.all()) {
+      const icon = role.locator("svg");
+      await icon.hover();
+      await expect(role).toHaveCSS("text-decoration-line", "none");
+      await expect(icon).toHaveCSS(
+        "transform",
+        "matrix(1.12, 0, 0, 1.12, 0, -5)",
+      );
+    }
+    await expect(tabs.getByRole("link", { name: "Detective" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  }
+});
+
+test("lab role tabs keep static keyboard feedback with reduced motion", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+
+  for (const route of ["detective", "debrief"]) {
+    await page.goto(`/#/lab/vanishing-cart/${route}`);
+    const tester = page
+      .getByRole("navigation", { name: "Vanishing cart roles" })
+      .getByRole("link", { name: "Tester" });
+    const icon = tester.locator("svg");
+    const shadow = await icon.evaluate(
+      (element) => getComputedStyle(element).boxShadow,
+    );
+
+    await page.keyboard.press("Tab");
+    await tester.focus();
+    await expect(tester).toHaveCSS("outline-style", "solid");
+    await expect(tester).toHaveCSS("outline-offset", "-3px");
+    await expect(tester).toHaveCSS("text-decoration-line", "none");
+    await expect(icon).not.toHaveCSS("box-shadow", shadow);
+    await expect(icon).toHaveCSS("transform", "none");
+  }
+});
 
 // Each card's main action link, found by its destination.
 function action(page: Page, id: string, target: string) {
@@ -25,7 +163,9 @@ async function visit(page: Page, id: string, role: string) {
     `#/lab/${id}/${role}`,
   );
   await page.goto("/#/");
-  await expect(page.getByRole("tablist", { name: "Explore roles" })).toBeVisible();
+  await expect(
+    page.getByRole("tablist", { name: "Explore roles" }),
+  ).toBeVisible();
 }
 
 async function expectUniqueNames(page: Page, names: string[]) {
@@ -40,33 +180,86 @@ async function completeVisited(page: Page) {
     "cart-capacity": {
       field: "cart.notebook",
       action: { type: "add", sku: "notebook" },
+      value: "20",
     },
     "coupon-boundary": {
       field: "discount",
       action: { type: "subtotal", value: 50000 },
+      value: "50",
+    },
+    "invalid-coupon": {
+      field: "discount",
+      action: { type: "subtotal", value: 50100 },
+      value: "0",
     },
     "mixed-cart": {
       field: "cart.notebook",
       action: { type: "add", sku: "notebook" },
+      value: "1",
+    },
+    "replace-cart-item": {
+      field: "cart.notebook",
+      action: { type: "add", sku: "notebook" },
+      value: "1",
+    },
+    "pencil-removal": {
+      field: "cart.pencil",
+      action: { type: "remove", sku: "pencil" },
+      value: "0",
     },
     "remove-cart": {
       field: "cart.notebook",
       action: { type: "add", sku: "notebook" },
+      value: "0",
+    },
+    "remove-underflow": {
+      field: "cart.notebook",
+      action: { type: "remove", sku: "notebook" },
+      value: "0",
+    },
+    "premature-search-result": {
+      field: "results",
+      action: { type: "search", id: 1, query: "ca" },
+      value: "",
+    },
+    "stale-results-on-search": {
+      field: "results",
+      action: { type: "search", id: 1, query: "ca" },
+      value: "",
     },
     "stale-search": {
       field: "results",
       action: { type: "search", id: 1, query: "ca" },
+      value: "0",
     },
     "vanishing-cart": {
       field: "cart.notebook",
       action: { type: "add", sku: "notebook" },
+      value: "0",
     },
+    "receipt-reset-basket": {
+      field: "discount",
+      action: { type: "subtotal", value: 50100 },
+      value: "5010",
+    },
+    "search-count-duplicate": {
+      field: "results.length",
+      action: { type: "search", id: 1, query: "dune" },
+      value: "0",
+    },
+    "cart-spill": {
+      field: "cart.pencil",
+      action: { type: "add", sku: "notebook" },
+      value: "19",
+    },
+
   };
   await page.evaluate((saved) => {
     for (const key of Object.keys(localStorage)) {
       const progress = JSON.parse(localStorage.getItem(key)!);
-      const { field, action } = saved[progress.id as keyof typeof saved];
-      progress.accepted = { actions: [action], field, value: "0" };
+      const { field, action, value } =
+        saved[progress.id as keyof typeof saved];
+      progress.accepted = { actions: [action], field, value };
       for (const role of Object.keys(progress.earned))
         progress.earned[role] = true;
       for (const review of Object.values<{ passed: boolean }>(progress.reviews))
@@ -79,7 +272,7 @@ async function completeVisited(page: Page) {
 
 test("unvisited lab actions name the role and lab", async ({ page }) => {
   await page.goto("/#/");
-  await expect(page.locator("article")).toHaveCount(6);
+  await expect(page.locator("article")).toHaveCount(labCount);
 
   const names = [];
   for (const [id, title] of Object.entries(labs)) {
@@ -135,4 +328,101 @@ test("the featured completed lab names its debrief on a narrow screen", async ({
   }
   expect(names.filter((n) => n.startsWith("View debrief"))).toHaveLength(1);
   await expectUniqueNames(page, names);
+
+  await page.goto("/#/lab/coupon-boundary/tester");
+  await expect(
+    page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Resume", exact: true }),
+  ).toHaveAttribute("href", "#/lab/coupon-boundary/debrief");
+});
+
+test("workbench bookmark toggles preserve role completion and saved drafts", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#/lab/vanishing-cart/detective");
+  await page.getByRole("button", { name: "Add notebook", exact: true }).click();
+  await page.getByRole("button", { name: "Reload shop", exact: true }).click();
+  await page.getByLabel("First unexpected event").selectOption("2");
+  await page.getByLabel("Likely cause").selectOption("restore");
+  await page.getByRole("button", { name: "Check diagnosis" }).click();
+  await expect(
+    page.getByText("1 of 4 roles complete", { exact: true }),
+  ).toBeVisible();
+
+  const roles = page.getByRole("navigation", { name: "Vanishing cart roles" });
+  await roles.getByRole("link", { name: "Developer" }).click();
+  await page.getByRole("button", { name: "Plain text" }).click();
+  const draft = page.getByLabel("JavaScript draft");
+  const edited = "// keep this draft\n" + (await draft.inputValue());
+  await draft.fill(edited);
+  await expect(
+    page.getByText("Saved on this device", { exact: true }),
+  ).toBeVisible();
+  const progress = () =>
+    page.evaluate(() =>
+      Object.keys(localStorage)
+        .filter((key) => key.startsWith("breaklab:v1:"))
+        .sort()
+        .map((key) => [key, localStorage.getItem(key)]),
+    );
+  const before = await progress();
+  const bookmark = page.getByRole("button", {
+    name: "Bookmark: Vanishing cart",
+    exact: true,
+  });
+
+  await expect(bookmark).toHaveAttribute("aria-pressed", "false");
+  await bookmark.focus();
+  await page.keyboard.press("Space");
+  await expect(bookmark).toHaveAttribute("aria-pressed", "true");
+  await expect(bookmark).toBeFocused();
+  await expect(draft).toHaveValue(edited);
+  expect(await progress()).toEqual(before);
+
+  await page.goto("/#/labs");
+  await expect(bookmark).toHaveAttribute("aria-pressed", "true");
+  const filter = page.getByRole("button", { name: "Bookmarks", exact: true });
+  await filter.click();
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await page.goto("/#/lab/vanishing-cart/developer");
+  await expect(bookmark).toHaveAttribute("aria-pressed", "true");
+  await expect(draft).toHaveValue(edited);
+  await expect(
+    page.getByText("1 of 4 roles complete", { exact: true }),
+  ).toBeVisible();
+  const resumed = await progress();
+  await bookmark.click();
+  await expect(bookmark).toHaveAttribute("aria-pressed", "false");
+  expect(await progress()).toEqual(resumed);
+  await page.goto("/#/labs");
+  await expect(bookmark).toHaveAttribute("aria-pressed", "false");
+  await filter.click();
+  await expect(page.getByRole("article")).toHaveCount(0);
+});
+
+test("workbench bookmark follows directory changes in another tab and across roles", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/#/lab/coupon-boundary/detective");
+  const name = "Bookmark: Coupon boundary";
+  const bookmark = page.getByRole("button", { name, exact: true });
+  const directory = await context.newPage();
+  await directory.goto("/#/labs");
+  const cardBookmark = directory.getByRole("button", { name, exact: true });
+
+  await expect(bookmark).toHaveAttribute("aria-pressed", "false");
+  await cardBookmark.click();
+  await expect(bookmark).toHaveAttribute("aria-pressed", "true");
+  const roles = page.getByRole("navigation", { name: "Coupon boundary roles" });
+  for (const role of ["Tester", "Developer", "Reviewer"]) {
+    await roles.getByRole("link", { name: role }).click();
+    await expect(bookmark).toHaveAttribute("aria-pressed", "true");
+  }
+  await bookmark.click();
+  await expect(cardBookmark).toHaveAttribute("aria-pressed", "false");
+  await directory.reload();
+  await expect(cardBookmark).toHaveAttribute("aria-pressed", "false");
 });

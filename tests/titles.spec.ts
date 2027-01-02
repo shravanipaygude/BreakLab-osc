@@ -9,6 +9,42 @@ test("direct role links identify the role and lab", async ({ page }) => {
   }
 });
 
+test("workbench links to the current lab source folder", async ({ page }) => {
+  const source = page.getByRole("link", { name: "View lab source", exact: true });
+
+  await page.goto("/#/lab/vanishing-cart/detective");
+  await expect(source).toBeVisible();
+  await expect(source).toHaveAttribute(
+    "href",
+    "https://github.com/D1VYOM/BreakLab/tree/main/labs/vanishing-cart",
+  );
+  await expect(page.getByText("Revision 1", { exact: true })).toBeVisible();
+
+  await page.goto("/#/lab/coupon-boundary/detective");
+  await expect(source).toBeVisible();
+  await expect(source).toHaveAttribute(
+    "href",
+    "https://github.com/D1VYOM/BreakLab/tree/main/labs/coupon-boundary",
+  );
+  await expect(page.getByText("Revision 2", { exact: true })).toBeVisible();
+});
+
+test("workbench displays the correct lab ID at mobile width", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+
+  await page.goto("/#/lab/vanishing-cart/detective");
+  await expect(
+    page.getByText("Lab ID: vanishing-cart", { exact: true }),
+  ).toBeVisible();
+
+  await page.goto("/#/lab/coupon-boundary/detective");
+  await expect(
+    page.getByText("Lab ID: coupon-boundary", { exact: true }),
+  ).toBeVisible();
+});
+
 test("titles follow keyboard navigation and browser history", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto("/#/lab/vanishing-cart/detective");
@@ -48,25 +84,25 @@ for (const [route, heading, title, activeNav] of [
     "/#/lab/vanishing-cart/detective",
     "Lab 01 Vanishing cart",
     "Detective · Vanishing cart · BreakLab",
-    null,
+    "Labs",
   ],
   [
     "/#/lab/vanishing-cart/detective/",
     "Lab 01 Vanishing cart",
     "Detective · Vanishing cart · BreakLab",
-    null,
+    "Labs",
   ],
   [
     "/#/lab/vanishing-cart/debrief",
     "Vanishing cart · Debrief",
     "Vanishing cart · Debrief · BreakLab",
-    null,
+    "Labs",
   ],
   [
     "/#/lab/vanishing-cart/debrief/",
     "Vanishing cart · Debrief",
     "Vanishing cart · Debrief · BreakLab",
-    null,
+    "Labs",
   ],
 ] as const) {
   test(`route ${route} renders heading, title, focus, and active nav`, async ({ page }) => {
@@ -123,4 +159,28 @@ test("invalid routes and extra segments remain unavailable", async ({ page }) =>
     await expect(h1, route).toBeFocused();
     await expect(mainNav(page).locator('[aria-current="page"]'), route).toHaveCount(0);
   }
+});
+
+test("header navigation moves the single aria-current marker (#51)", async ({ page }) => {
+  await page.goto("/#/labs");
+  const nav = mainNav(page);
+  await expect(nav.getByRole("link", { name: "Labs", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await nav.getByRole("link", { name: "Contribute", exact: true }).click();
+  await expect(page).toHaveTitle("Contribute a lab · BreakLab");
+  await expect(nav.getByRole("link", { name: "Contribute", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(nav.getByRole("link", { name: "Labs", exact: true })).not.toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+  await expect(nav.getByRole("link", { name: /GitHub/ })).not.toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 });
