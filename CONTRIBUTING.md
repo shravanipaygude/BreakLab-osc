@@ -417,6 +417,19 @@ A shop view can also show the number of items in the whole cart. Add this field 
 
 It is `cart.notebook + cart.pencil`, computed from the state. Don't add a `count` key to `cart` or `saved`, and keep using a stored path such as `cart.pencil` in fixture `outcomes`. `target.fields` in `manifest.json` can name `cart.count`, and Testers enter a non-negative whole number for it.
 
+#### Total count versus a product quantity
+
+Use `cart.count` when the behavior you want to prove depends on the combined number of items in `cart`, such as a shared cart limit that neither product quantity shows alone. Use `cart.notebook` or `cart.pencil` when the bug affects a specific product, drops or duplicates one SKU, or shifts items between products.
+
+Because `cart.count` adds `cart.notebook + cart.pencil` from `cart` (and ignores `saved`), different product distributions can share the same total:
+
+| Cart state | `cart.notebook` | `cart.pencil` | `cart.count` |
+| --- | --- | --- | --- |
+| Expected | `3` | `2` | `5` |
+| Incorrect | `2` | `3` | `5` |
+
+In this hypothetical example, both states observe `cart.count` as `5`. Asserting only `cart.count` would miss the bug because the total stays unchanged. Asserting `cart.notebook` (`3` expected, `2` observed) or `cart.pencil` (`2` expected, `3` observed) catches the product-specific mismatch.
+
 ### Receipt and search authoring shapes
 
 The cart example above is one of three registered view kinds. This section documents the other two, `receipt` and `search`, using the exact shapes from the shipped labs [coupon-boundary](labs/coupon-boundary) and [stale-search](labs/stale-search). Copy from those labs rather than inventing fields. The catalog validates every lab against the registered shape for its kind, so an unknown state field, action or field shape fails validation.
